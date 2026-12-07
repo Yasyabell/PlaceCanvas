@@ -1,0 +1,1742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Infinite Pixel Canvas — Live Multiplayer</title>
+<style>
+:root{
+  --bg:#fbfbf8;--minor:rgba(20,20,30,.07);--major:rgba(20,20,30,.16);--axis:rgba(224,49,49,.4);
+  --ink:#1b1b1f;--ui:#ffffff;--ui-b:rgba(0,0,0,.12);--fg:#1b1b1f;--muted:#7a7a85;
+  --hover:rgba(0,0,0,.07);--acc:#1c7ed6;--acc-bg:rgba(28,126,214,.15);--danger:#e03131;
+  --ok:#2f9e44;--warn:#f08c00;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#16171a;--minor:rgba(255,255,255,.07);--major:rgba(255,255,255,.16);--axis:rgba(255,107,107,.45);
+    --ink:#f2f2f4;--ui:#25262b;--ui-b:rgba(255,255,255,.14);--fg:#f2f2f4;--muted:#8d8e99;
+    --hover:rgba(255,255,255,.09);--acc:#4dabf7;--acc-bg:rgba(77,171,247,.2);--danger:#ff6b6b;
+    --ok:#51cf66;--warn:#fcc419;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#16171a;--minor:rgba(255,255,255,.07);--major:rgba(255,255,255,.16);--axis:rgba(255,107,107,.45);
+  --ink:#f2f2f4;--ui:#25262b;--ui-b:rgba(255,255,255,.14);--fg:#f2f2f4;--muted:#8d8e99;
+  --hover:rgba(255,255,255,.09);--acc:#4dabf7;--acc-bg:rgba(77,171,247,.2);--danger:#ff6b6b;
+  --ok:#51cf66;--warn:#fcc419;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;background:var(--bg);scroll-padding-top:env(safe-area-inset-top,0px);overscroll-behavior:none}
+body{margin:0;height:100%;position:relative;overflow:hidden;background:var(--bg);color:var(--fg);
+  font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none;
+  -webkit-user-select:none;user-select:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+/* HUD Top Left & Top Right */
+#hud-tl{position:absolute;top:10px;left:12px;display:flex;flex-direction:column;gap:4px;pointer-events:none;z-index:10}
+#info{font:11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+#hud-tr{position:absolute;top:10px;right:12px;display:flex;align-items:center;gap:8px;z-index:20}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;background:var(--ui);
+  border:1px solid var(--ui-b);border-radius:999px;font:12px/1.2 system-ui,sans-serif;
+  box-shadow:0 2px 10px rgba(0,0,0,.08);color:var(--fg)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--warn);transition:background .3s}
+.dot.live{background:var(--ok);box-shadow:0 0 0 3px rgba(47,158,68,.2)}
+.dot.err{background:var(--danger)}
+.pill-btn{cursor:pointer;border:1px solid var(--ui-b);background:var(--ui);color:var(--fg);
+  border-radius:999px;padding:5px 10px;font:12px/1.2 system-ui,sans-serif;
+  box-shadow:0 2px 10px rgba(0,0,0,.08);display:inline-flex;align-items:center;gap:5px}
+.pill-btn:hover{background:var(--hover)}
+.pill-btn[aria-pressed="true"]{background:var(--acc-bg);color:var(--acc);border-color:var(--acc)}
+
+#hint{position:absolute;left:50%;top:16%;transform:translateX(-50%);text-align:center;color:var(--muted);
+  pointer-events:none;max-width:88%;transition:opacity .4s;background:var(--ui);padding:8px 14px;
+  border-radius:12px;border:1px solid var(--ui-b);box-shadow:0 4px 16px rgba(0,0,0,.06)}
+#hint.off{opacity:0;visibility:hidden}
+
+/* Floating Bottom Toolbar */
+#bar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;flex-wrap:wrap;
+  justify-content:center;align-items:center;gap:4px 8px;padding:6px 10px;max-width:calc(100% - 16px);
+  background:var(--ui);border:1px solid var(--ui-b);border-radius:18px;box-shadow:0 6px 24px rgba(0,0,0,.16);z-index:30}
+.g{display:flex;align-items:center;gap:2px}
+.sep{width:1px;height:22px;background:var(--ui-b);margin:0 2px}
+.b{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0;border:0;
+  background:transparent;color:var(--fg);border-radius:10px;cursor:pointer;font:inherit;position:relative}
+.b:hover:not(:disabled){background:var(--hover)}
+.b:disabled{opacity:.3;cursor:default}
+.b[aria-pressed="true"]{background:var(--acc-bg);color:var(--acc)}
+.b:focus-visible,.sw:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.b svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.t{font-size:18px;line-height:1}
+#zl{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;min-width:44px;padding:0 4px}
+
+/* Color Swatches & Picker Trigger */
+.sw{width:26px;height:26px;padding:0;border:0;background:transparent;border-radius:50%;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center}
+.sw::before{content:"";width:17px;height:17px;border-radius:50%;background:var(--c);
+  box-shadow:inset 0 0 0 1px rgba(128,128,128,.35)}
+.sw[aria-pressed="true"]::before{outline:2px solid var(--acc);outline-offset:2px}
+#color-btn{width:30px;height:30px;border-radius:50%;border:2px solid var(--ui-b);padding:0;cursor:pointer;
+  background:conic-gradient(red,yellow,lime,aqua,blue,magenta,red);display:inline-flex;align-items:center;
+  justify-content:center;position:relative;margin-left:2px}
+#color-btn-inner{width:16px;height:16px;border-radius:50%;border:2px solid var(--ui);background:#1b1b1f}
+
+/* Brush Size & Fill Toggle */
+.size-wrap{display:flex;align-items:center;gap:6px;padding:0 4px}
+input[type=range]{width:74px;accent-color:var(--acc);cursor:pointer}
+#size-val{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;min-width:24px;text-align:right;color:var(--muted)}
+#fill-toggle{font:600 11px/1 system-ui,sans-serif;padding:0 8px;height:28px;border-radius:8px;
+  border:1px solid var(--ui-b);background:transparent;color:var(--fg);cursor:pointer;display:none}
+#fill-toggle.show{display:inline-flex;align-items:center;gap:4px}
+#fill-toggle[aria-pressed="true"]{background:var(--acc-bg);color:var(--acc);border-color:var(--acc)}
+
+/* Clear Confirmation */
+#clear .lbl{display:none;font:600 12px system-ui,sans-serif}
+#clear.armed{color:var(--danger);background:rgba(224,49,49,.12);padding:0 10px}
+#clear.armed .lbl{display:inline}
+#clear.armed svg{display:none}
+
+/* Color Picker Popover */
+#cp-pop{position:absolute;bottom:68px;left:50%;transform:translateX(-50%);width:248px;
+  background:var(--ui);border:1px solid var(--ui-b);border-radius:16px;padding:12px;
+  box-shadow:0 10px 32px rgba(0,0,0,.24);display:none;flex-direction:column;gap:10px;z-index:40}
+#cp-pop.open{display:flex}
+#sv-box{position:relative;width:100%;height:140px;border-radius:10px;cursor:crosshair;overflow:hidden;
+  border:1px solid var(--ui-b);touch-action:none}
+#sv-cv{width:100%;height:100%;display:block}
+#sv-knob{position:absolute;width:14px;height:14px;border-radius:50%;border:2px solid #fff;
+  box-shadow:0 0 0 1.5px rgba(0,0,0,.6);transform:translate(-50%,-50%);pointer-events:none;left:100%;top:0%}
+#hue-box{position:relative;width:100%;height:14px;border-radius:999px;cursor:pointer;
+  background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%);
+  border:1px solid var(--ui-b);touch-action:none}
+#hue-knob{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:#fff;
+  border:2px solid #222;box-shadow:0 1px 4px rgba(0,0,0,.4);transform:translate(-50%,-50%);pointer-events:none;left:0%}
+.cp-row{display:flex;align-items:center;gap:8px}
+#cp-prev{width:28px;height:28px;border-radius:8px;border:1px solid var(--ui-b);flex-shrink:0}
+#cp-hex{flex:1;min-width:0;height:28px;border-radius:8px;border:1px solid var(--ui-b);background:transparent;
+  color:var(--fg);padding:0 8px;font:12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;text-transform:uppercase}
+#cp-recent{display:flex;flex-wrap:wrap;gap:5px}
+.rc-sw{width:20px;height:20px;border-radius:6px;border:1px solid var(--ui-b);cursor:pointer;padding:0}
+
+/* Toast Notification */
+#toast{position:absolute;top:52px;left:50%;transform:translateX(-50%) translateY(-8px);
+  background:var(--ui);color:var(--fg);border:1px solid var(--ui-b);padding:6px 14px;
+  border-radius:999px;font:12px/1.3 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.15);
+  opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:50}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (max-width:640px){
+  .sep{display:none}
+  #bar{gap:3px 4px;padding:5px 7px;border-radius:14px}
+  .b{min-width:30px;height:30px}
+  input[type=range]{width:56px}
+}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="Shared infinite pixel drawing canvas"></canvas>
+
+<!-- Top-Left Coordinate & Tile HUD -->
+<div id="hud-tl">
+  <div id="info">x 0  y 0  ·  100%</div>
+</div>
+
+<!-- Top-Right Multiplayer Presence & View Controls -->
+<div id="hud-tr">
+  <button class="pill-btn" id="cursors-toggle" aria-pressed="true" title="Toggle live cursors from other artists">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>
+    <span id="cursors-lbl">Cursors</span>
+  </button>
+  <div class="pill" id="presence-pill" title="Connected artists drawing on this shared board">
+    <span class="dot" id="conn-dot"></span>
+    <span id="online-count">Connecting…</span>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="hint">
+  <strong>Live Shared Pixel Canvas</strong> — Everything you draw syncs in real time with everyone on the site.<br>
+  Scroll or hold Space to pan · Ctrl/⌘ + scroll to zoom · Eraser removes exact pixels.
+</div>
+
+<!-- HSV Color Wheel / Color Box Popover -->
+<div id="cp-pop" role="dialog" aria-label="Color picker">
+  <div id="sv-box">
+    <canvas id="sv-cv" width="224" height="140"></canvas>
+    <div id="sv-knob"></div>
+  </div>
+  <div id="hue-box">
+    <div id="hue-knob"></div>
+  </div>
+  <div class="cp-row">
+    <div id="cp-prev"></div>
+    <input id="cp-hex" type="text" maxlength="7" value="#1B1B1F" aria-label="Hex color">
+  </div>
+  <div id="cp-recent" title="Recent colors"></div>
+</div>
+
+<!-- Bottom Floating Toolbar -->
+<div id="bar" role="toolbar" aria-label="Drawing tools">
+  <div class="g" id="tools-group">
+    <button class="b" data-tool="pen" title="Pen (P)" aria-label="Pen">
+      <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+    </button>
+    <button class="b" data-tool="marker" title="Highlighter Marker (M)" aria-label="Highlighter Marker">
+      <svg viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+    </button>
+    <button class="b" data-tool="spray" title="Airbrush Spray (S)" aria-label="Airbrush Spray">
+      <svg viewBox="0 0 24 24"><path d="M3 3h.01"/><path d="M7 5h.01"/><path d="M11 7h.01"/><path d="M3 7h.01"/><path d="M7 9h.01"/><path d="M3 11h.01"/><rect width="4" height="4" x="15" y="5"/><path d="m19 9 2 2v10c0 .6-.4 1-1 1h-6c-.6 0-1-.4-1-1V11l2-2"/></svg>
+    </button>
+    <button class="b" data-tool="line" title="Straight Line (L)" aria-label="Line">
+      <svg viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="5"/></svg>
+    </button>
+    <button class="b" data-tool="rect" title="Rectangle (R)" aria-label="Rectangle">
+      <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+    </button>
+    <button class="b" data-tool="circle" title="Circle / Ellipse (O)" aria-label="Circle">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>
+    </button>
+    <button class="b" data-tool="fill" title="Flood Fill Bucket (G)" aria-label="Flood Fill">
+      <svg viewBox="0 0 24 24"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>
+    </button>
+    <button class="b" data-tool="eraser" title="Pixel Area Eraser (E)" aria-label="Pixel Area Eraser">
+      <svg viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+    </button>
+    <button class="b" data-tool="hand" title="Pan Hand (H, or hold Space)" aria-label="Pan">
+      <svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+    </button>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="g" id="sw"></div>
+  <button id="color-btn" title="Custom Color Box & Hue Picker" aria-label="Custom Color Picker">
+    <span id="color-btn-inner"></span>
+  </button>
+
+  <div class="sep"></div>
+
+  <div class="g size-wrap">
+    <button id="fill-toggle" aria-pressed="false" title="Toggle Shape Fill vs Outline">Outline</button>
+    <input id="size" type="range" min="1" max="48" value="4" aria-label="Brush / Eraser size" title="Brush / Eraser size">
+    <span id="size-val">4px</span>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="g">
+    <button class="b" id="undo" title="Undo Your Last Action (Ctrl/⌘ Z)" aria-label="Undo">
+      <svg viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+    </button>
+    <button class="b" id="redo" title="Redo Your Action (Ctrl/⌘ Shift Z)" aria-label="Redo">
+      <svg viewBox="0 0 24 24"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg>
+    </button>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="g">
+    <button class="b t" id="zout" title="Zoom out" aria-label="Zoom out">−</button>
+    <button class="b" id="zl" title="Reset zoom to 100%">100%</button>
+    <button class="b t" id="zin" title="Zoom in" aria-label="Zoom in">+</button>
+    <button class="b" id="home" title="Back to centre (0, 0)" aria-label="Back to centre">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+    </button>
+    <button class="b" id="export-png" title="Export Visible View as PNG" aria-label="Export PNG">
+      <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    </button>
+    <button class="b" id="clear" title="Clear Shared Board for Everyone" aria-label="Clear Shared Board">
+      <svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+      <span class="lbl">Clear All?</span>
+    </button>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+  getFirestore, doc, setDoc, getDoc, addDoc, deleteDoc,
+  onSnapshot, collection, query, serverTimestamp, writeBatch
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+(() => {
+'use strict';
+
+/* ============================================================================
+   1. DOM & CONSTANTS
+   ============================================================================ */
+const $ = s => document.querySelector(s);
+const cv = $('#cv'), ctx = cv.getContext('2d'), bar = $('#bar'), info = $('#info'), hint = $('#hint');
+const TILE_SIZE = 512; // 512x512 world-space pixels per raster chunk
+const ZMIN = 0.1, ZMAX = 6;
+const QUICK_COLORS = ['ink', '#e03131', '#f08c00', '#2f9e44', '#1c7ed6', '#9c36b5'];
+const QUICK_NAMES = ['Adaptive Ink', 'Crimson Red', 'Amber Orange', 'Emerald Green', 'Cobalt Blue', 'Royal Purple'];
+const SHAPE_TOOLS = new Set(['rect', 'circle']);
+
+/* ============================================================================
+   2. STATE
+   ============================================================================ */
+let cam = { x: 0, y: 0, z: 1 };
+let tool = 'pen';
+let color = 'ink'; // 'ink' or '#RRGGBB'
+let customHex = '#1c7ed6';
+let hsv = { h: 208, s: 0.87, v: 0.84 };
+let recentColors = ['#1c7ed6', '#e03131', '#2f9e44', '#f08c00', '#9c36b5', '#0ca678'];
+let size = 4;
+let fillShape = false;
+let showCursors = true;
+
+let dpr = 1, raf = 0, space = false, mode = null, hover = null, pinch = null;
+let C = {}; // Computed CSS theme colors
+const ptrs = new Map();
+
+// Spatial Raster Tile Map: key "cx,cy" -> { cx, cy, canvas, ctx, dirty, ver }
+const tiles = new Map();
+
+// Active local stroke/shape operation
+let activeOp = null;
+// Local session Undo/Redo stacks storing tile ImageData diffs:
+// Each entry: { before: Map<"cx,cy", ImageData|null>, after: Map<"cx,cy", ImageData|null> }
+let undoStack = [];
+let redoStack = [];
+let opBeforeSnapshots = null;
+
+// Multiplayer Firebase state
+let app = null, auth = null, db = null, user = null, myUid = null;
+let appId = typeof __app_id !== 'undefined' ? __app_id : 'infinite-pixel-canvas';
+let firebaseReady = false;
+let lastBoardResetAt = 0;
+let myName = '';
+let myBadgeColor = '#1c7ed6';
+const remoteCursors = new Map(); // uid -> { x, y, color, name, tool, updatedAt }
+const processedOps = new Set();  // deduplicate incoming op IDs
+let lastCursorPush = 0;
+let tileSyncTimer = null;
+const dirtyTilesForSync = new Set();
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const rd = v => Math.round(v * 10) / 10;
+
+/* ============================================================================
+   3. THEME & TOAST HELPERS
+   ============================================================================ */
+function showToast(msg, ms = 2400) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+function updateThemeColors() {
+  const s = getComputedStyle(document.documentElement);
+  const g = n => s.getPropertyValue(n).trim();
+  C = {
+    bg: g('--bg'),
+    minor: g('--minor'),
+    major: g('--major'),
+    axis: g('--axis'),
+    ink: g('--ink')
+  };
+  sched();
+}
+const mq = matchMedia('(prefers-color-scheme: dark)');
+if (mq.addEventListener) mq.addEventListener('change', updateThemeColors);
+new MutationObserver(updateThemeColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+function resolvedColor(c = color) {
+  return c === 'ink' ? (C.ink || '#1b1b1f') : c;
+}
+
+/* ============================================================================
+   4. RASTER TILE ENGINE (WORLD-SPACE BITMAP CHUNKS)
+   ============================================================================ */
+function tileKey(cx, cy) {
+  return `${cx},${cy}`;
+}
+
+function getTile(cx, cy, create = true) {
+  const key = tileKey(cx, cy);
+  let t = tiles.get(key);
+  if (!t && create) {
+    const canvas = document.createElement('canvas');
+    canvas.width = TILE_SIZE;
+    canvas.height = TILE_SIZE;
+    const tctx = canvas.getContext('2d', { willReadFrequently: true });
+    tctx.imageSmoothingEnabled = true;
+    t = { cx, cy, canvas, ctx: tctx, dirty: false, ver: 0 };
+    tiles.set(key, t);
+  }
+  return t;
+}
+
+function cloneImageData(img) {
+  if (!img) return null;
+  const copy = new ImageData(img.width, img.height);
+  copy.data.set(img.data);
+  return copy;
+}
+
+// Compute which tile coordinates overlap a world-space bounding box
+function getAffectedTileCoords(minX, minY, maxX, maxY) {
+  const cx0 = Math.floor(minX / TILE_SIZE);
+  const cy0 = Math.floor(minY / TILE_SIZE);
+  const cx1 = Math.floor(maxX / TILE_SIZE);
+  const cy1 = Math.floor(maxY / TILE_SIZE);
+  const list = [];
+  for (let cy = cy0; cy <= cy1; cy++) {
+    for (let cx = cx0; cx <= cx1; cx++) {
+      list.push([cx, cy]);
+    }
+  }
+  return list;
+}
+
+// Snapshot before modifying tiles so local Undo/Redo works cleanly
+function captureBeforeSnapshot(coords) {
+  if (!opBeforeSnapshots) opBeforeSnapshots = new Map();
+  for (const [cx, cy] of coords) {
+    const k = tileKey(cx, cy);
+    if (opBeforeSnapshots.has(k)) continue;
+    const existing = tiles.get(k);
+    if (existing) {
+      opBeforeSnapshots.set(k, existing.ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE));
+    } else {
+      opBeforeSnapshots.set(k, null);
+    }
+  }
+}
+
+function finalizeUndoEntry() {
+  if (!opBeforeSnapshots || opBeforeSnapshots.size === 0) {
+    opBeforeSnapshots = null;
+    return;
+  }
+  const after = new Map();
+  let changed = false;
+  for (const [k, beforeImg] of opBeforeSnapshots.entries()) {
+    const t = tiles.get(k);
+    const afterImg = t ? t.ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE) : null;
+    after.set(k, afterImg);
+    if (!beforeImg && afterImg) changed = true;
+    else if (beforeImg && afterImg) {
+      for (let i = 0; i < beforeImg.data.length; i += 16) {
+        if (beforeImg.data[i] !== afterImg.data[i] || beforeImg.data[i + 3] !== afterImg.data[i + 3]) {
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+  if (changed) {
+    undoStack.push({ before: opBeforeSnapshots, after });
+    if (undoStack.length > 40) undoStack.shift();
+    redoStack = [];
+    updateToolbarUI();
+  }
+  opBeforeSnapshots = null;
+}
+
+// Execute a drawing/erasing primitive onto all intersected raster tiles
+function executeRasterOp(op, recordBefore = false, markForCloud = false) {
+  const pad = (op.w || 4) + 8;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
+  if (op.type === 'stroke' || op.type === 'eraser' || op.type === 'marker') {
+    const pts = op.pts;
+    for (let i = 0; i < pts.length; i += 2) {
+      if (pts[i] < minX) minX = pts[i];
+      if (pts[i] > maxX) maxX = pts[i];
+      if (pts[i + 1] < minY) minY = pts[i + 1];
+      if (pts[i + 1] > maxY) maxY = pts[i + 1];
+    }
+  } else if (op.type === 'spray') {
+    const dots = op.dots;
+    for (let i = 0; i < dots.length; i += 3) {
+      if (dots[i] < minX) minX = dots[i];
+      if (dots[i] > maxX) maxX = dots[i];
+      if (dots[i + 1] < minY) minY = dots[i + 1];
+      if (dots[i + 1] > maxY) maxY = dots[i + 1];
+    }
+  } else if (op.type === 'line' || op.type === 'rect' || op.type === 'circle') {
+    minX = Math.min(op.x1, op.x2);
+    maxX = Math.max(op.x1, op.x2);
+    minY = Math.min(op.y1, op.y2);
+    maxY = Math.max(op.y1, op.y2);
+  } else if (op.type === 'fill') {
+    performFloodFill(op.x, op.y, op.color, recordBefore, markForCloud);
+    return;
+  }
+
+  if (!Number.isFinite(minX)) return;
+  minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+
+  const coords = getAffectedTileCoords(minX, minY, maxX, maxY);
+  if (recordBefore) captureBeforeSnapshot(coords);
+
+  for (const [cx, cy] of coords) {
+    // Eraser doesn't need to create empty tiles if none exist
+    const t = getTile(cx, cy, op.type !== 'eraser');
+    if (!t) continue;
+
+    const ox = cx * TILE_SIZE;
+    const oy = cy * TILE_SIZE;
+    const c = t.ctx;
+
+    c.save();
+    c.translate(-ox, -oy);
+    renderPrimitiveToContext(c, op);
+    c.restore();
+
+    t.ver++;
+    if (markForCloud) {
+      dirtyTilesForSync.add(tileKey(cx, cy));
+    }
+  }
+
+  if (markForCloud) scheduleTileSnapshotSync();
+  hint.classList.add('off');
+  sched();
+}
+
+// Shared primitive renderer for both tile rasterization and live preview overlay
+function renderPrimitiveToContext(c, op) {
+  if (op.type === 'eraser') {
+    c.globalCompositeOperation = 'destination-out';
+    c.strokeStyle = 'rgba(0,0,0,1)';
+    c.fillStyle = 'rgba(0,0,0,1)';
+    c.lineWidth = op.w;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    drawSmoothPolyline(c, op.pts, op.w);
+    return;
+  }
+
+  c.globalCompositeOperation = 'source-over';
+  const col = op.color || '#1b1b1f';
+  c.strokeStyle = col;
+  c.fillStyle = col;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+
+  if (op.type === 'stroke') {
+    c.globalAlpha = 1;
+    c.lineWidth = op.w;
+    drawSmoothPolyline(c, op.pts, op.w);
+  } else if (op.type === 'marker') {
+    c.globalAlpha = 0.34;
+    c.lineWidth = op.w * 2.2;
+    drawSmoothPolyline(c, op.pts, op.w * 2.2);
+  } else if (op.type === 'spray') {
+    c.globalAlpha = 0.75;
+    const dots = op.dots;
+    for (let i = 0; i < dots.length; i += 3) {
+      c.beginPath();
+      c.arc(dots[i], dots[i + 1], dots[i + 2], 0, Math.PI * 2);
+      c.fill();
+    }
+  } else if (op.type === 'line') {
+    c.lineWidth = op.w;
+    c.beginPath();
+    c.moveTo(op.x1, op.y1);
+    c.lineTo(op.x2, op.y2);
+    c.stroke();
+  } else if (op.type === 'rect') {
+    c.lineWidth = op.w;
+    const x = Math.min(op.x1, op.x2);
+    const y = Math.min(op.y1, op.y2);
+    const w = Math.abs(op.x2 - op.x1);
+    const h = Math.abs(op.y2 - op.y1);
+    if (op.fill) {
+      c.fillRect(x, y, w, h);
+    } else {
+      c.strokeRect(x, y, w, h);
+    }
+  } else if (op.type === 'circle') {
+    c.lineWidth = op.w;
+    const cx = (op.x1 + op.x2) / 2;
+    const cy = (op.y1 + op.y2) / 2;
+    const rx = Math.abs(op.x2 - op.x1) / 2;
+    const ry = Math.abs(op.y2 - op.y1) / 2;
+    c.beginPath();
+    c.ellipse(cx, cy, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, Math.PI * 2);
+    if (op.fill) c.fill();
+    else c.stroke();
+  }
+}
+
+function drawSmoothPolyline(c, p, width) {
+  const n = p.length;
+  if (n < 2) return;
+  if (n < 4) {
+    c.beginPath();
+    c.arc(p[0], p[1], width / 2, 0, Math.PI * 2);
+    c.fill();
+    return;
+  }
+  c.beginPath();
+  c.moveTo(p[0], p[1]);
+  for (let i = 2; i < n - 2; i += 2) {
+    c.quadraticCurveTo(p[i], p[i + 1], (p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2);
+  }
+  c.lineTo(p[n - 2], p[n - 1]);
+  c.stroke();
+}
+
+/* ============================================================================
+   5. PIXEL FLOOD FILL BUCKET (SCANLINE WITHIN TILE CHUNK)
+   ============================================================================ */
+function hexToRgba(hex) {
+  const clean = hex.replace('#', '');
+  const num = parseInt(clean, 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255, 255];
+}
+
+function performFloodFill(wx, wy, hexColor, recordBefore = false, markForCloud = false) {
+  const cx = Math.floor(wx / TILE_SIZE);
+  const cy = Math.floor(wy / TILE_SIZE);
+  const lx = Math.floor(wx - cx * TILE_SIZE);
+  const ly = Math.floor(wy - cy * TILE_SIZE);
+  if (lx < 0 || lx >= TILE_SIZE || ly < 0 || ly >= TILE_SIZE) return;
+
+  if (recordBefore) captureBeforeSnapshot([[cx, cy]]);
+  const t = getTile(cx, cy, true);
+  const img = t.ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+  const data = img.data;
+
+  const startIdx = (ly * TILE_SIZE + lx) * 4;
+  const sr = data[startIdx], sg = data[startIdx + 1], sb = data[startIdx + 2], sa = data[startIdx + 3];
+  const [fr, fg, fb, fa] = hexToRgba(hexColor);
+
+  // Skip if target color already matches fill color
+  if (Math.abs(sr - fr) < 4 && Math.abs(sg - fg) < 4 && Math.abs(sb - fb) < 4 && Math.abs(sa - fa) < 4) {
+    return;
+  }
+
+  const tol = 32;
+  const matches = idx => {
+    return (
+      Math.abs(data[idx] - sr) <= tol &&
+      Math.abs(data[idx + 1] - sg) <= tol &&
+      Math.abs(data[idx + 2] - sb) <= tol &&
+      Math.abs(data[idx + 3] - sa) <= tol
+    );
+  };
+
+  const visited = new Uint8Array(TILE_SIZE * TILE_SIZE);
+  const stack = [[lx, ly]];
+  visited[ly * TILE_SIZE + lx] = 1;
+
+  while (stack.length > 0) {
+    const [x, y] = stack.pop();
+    const pIdx = (y * TILE_SIZE + x) * 4;
+    data[pIdx] = fr;
+    data[pIdx + 1] = fg;
+    data[pIdx + 2] = fb;
+    data[pIdx + 3] = fa;
+
+    const neighbors = [
+      [x + 1, y],
+      [x - 1, y],
+      [x, y + 1],
+      [x, y - 1]
+    ];
+    for (const [nx, ny] of neighbors) {
+      if (nx >= 0 && nx < TILE_SIZE && ny >= 0 && ny < TILE_SIZE) {
+        const flat = ny * TILE_SIZE + nx;
+        if (!visited[flat]) {
+          visited[flat] = 1;
+          if (matches(flat * 4)) {
+            stack.push([nx, ny]);
+          }
+        }
+      }
+    }
+  }
+
+  t.ctx.putImageData(img, 0, 0);
+  t.ver++;
+  if (markForCloud) {
+    dirtyTilesForSync.add(tileKey(cx, cy));
+    scheduleTileSnapshotSync();
+  }
+  hint.classList.add('off');
+  sched();
+}
+
+/* ============================================================================
+   6. UNDO & REDO (APPLIES TILE IMAGE DATA & SYNCS TO CLOUD)
+   ============================================================================ */
+function applyTileSnapshotMap(snapMap) {
+  for (const [k, imgData] of snapMap.entries()) {
+    const [cx, cy] = k.split(',').map(Number);
+    if (!imgData) {
+      tiles.delete(k);
+    } else {
+      const t = getTile(cx, cy, true);
+      t.ctx.putImageData(cloneImageData(imgData), 0, 0);
+      t.ver++;
+    }
+    dirtyTilesForSync.add(k);
+  }
+  scheduleTileSnapshotSync();
+  sched();
+}
+
+function undo() {
+  const entry = undoStack.pop();
+  if (!entry) return;
+  applyTileSnapshotMap(entry.before);
+  redoStack.push(entry);
+  updateToolbarUI();
+}
+
+function redo() {
+  const entry = redoStack.pop();
+  if (!entry) return;
+  applyTileSnapshotMap(entry.after);
+  undoStack.push(entry);
+  updateToolbarUI();
+}
+
+/* ============================================================================
+   7. REAL-TIME MULTIPLAYER SYNC (FIREBASE FIRESTORE)
+   ============================================================================ */
+async function initMultiplayer() {
+  try {
+    if (typeof __firebase_config === 'undefined') {
+      $('#online-count').textContent = 'Offline Mode';
+      $('#conn-dot').classList.add('err');
+      return;
+    }
+
+    const firebaseConfig = JSON.parse(__firebase_config);
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+
+    // RULE 3: Authenticate BEFORE any Firestore calls
+    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+      await signInWithCustomToken(auth, __initial_auth_token);
+    } else {
+      await signInAnonymously(auth);
+    }
+
+    user = auth.currentUser;
+    myUid = user ? user.uid : crypto.randomUUID();
+    const palette = ['#e03131', '#f08c00', '#2f9e44', '#1c7ed6', '#9c36b5', '#0ca678', '#d6336c'];
+    myBadgeColor = palette[Math.abs(hashCode(myUid)) % palette.length];
+    myName = 'Artist-' + myUid.slice(0, 4).toUpperCase();
+
+    firebaseReady = true;
+    $('#conn-dot').classList.add('live');
+
+    setupCloudListeners();
+    startPresenceHeartbeat();
+  } catch (err) {
+    console.error('Multiplayer init error:', err);
+    $('#online-count').textContent = 'Local Mode';
+    $('#conn-dot').classList.add('err');
+  }
+}
+
+function hashCode(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) - h) + str.charCodeAt(i);
+  return h;
+}
+
+// Strict Firestore paths following RULE 1: /artifacts/{appId}/public/data/{collectionName}
+const pubCol = name => collection(db, 'artifacts', appId, 'public', 'data', name);
+const pubDoc = (name, id) => doc(db, 'artifacts', appId, 'public', 'data', name, id);
+
+function setupCloudListeners() {
+  if (!user || !db) return;
+
+  // 1. Listen to Board Metadata (Global Clear events)
+  onSnapshot(pubDoc('canvas_meta', 'board_state'), snap => {
+    if (!snap.exists()) return;
+    const data = snap.data();
+    if (data.clearedAt && data.clearedAt > lastBoardResetAt) {
+      const isInitialLoad = lastBoardResetAt === 0;
+      lastBoardResetAt = data.clearedAt;
+      if (!isInitialLoad) {
+        tiles.clear();
+        undoStack = [];
+        redoStack = [];
+        updateToolbarUI();
+        sched();
+        if (data.clearedBy !== myUid) {
+          showToast('Board cleared by ' + (data.clearedByName || 'another user'));
+        }
+      }
+    }
+  }, err => console.warn('Meta listener error:', err));
+
+  // 2. Listen to Persistent Raster Tile Chunks (for initial load & Undo/Redo state sync)
+  onSnapshot(query(pubCol('canvas_tiles')), snap => {
+    snap.docChanges().forEach(change => {
+      const id = change.doc.id; // "cx_cy"
+      const data = change.doc.data();
+      if (change.type === 'removed') {
+        tiles.delete(id.replace('_', ','));
+        sched();
+        return;
+      }
+      // Skip overwriting tiles we just edited locally in the last 1.2s
+      if (data.updatedBy === myUid && Date.now() - (data.localTs || 0) < 1200) return;
+
+      const [cx, cy] = id.split('_').map(Number);
+      if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+
+      if (!data.png) {
+        tiles.delete(tileKey(cx, cy));
+        sched();
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        const t = getTile(cx, cy, true);
+        t.ctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+        t.ctx.drawImage(img, 0, 0);
+        hint.classList.add('off');
+        sched();
+      };
+      img.src = data.png;
+    });
+  }, err => console.warn('Tiles listener error:', err));
+
+  // 3. Listen to Live Low-Latency Stroke/Erase Operations
+  const sessionStart = Date.now() - 4000;
+  onSnapshot(query(pubCol('canvas_ops')), snap => {
+    snap.docChanges().forEach(change => {
+      if (change.type !== 'added') return;
+      const id = change.doc.id;
+      if (processedOps.has(id)) return;
+      processedOps.add(id);
+
+      const data = change.doc.data();
+      if (!data || data.uid === myUid) return;
+      if (data.ts && data.ts < sessionStart) return;
+
+      try {
+        const op = JSON.parse(data.payload);
+        executeRasterOp(op, false, false);
+      } catch (e) {
+        console.warn('Invalid remote op:', e);
+      }
+    });
+  }, err => console.warn('Ops listener error:', err));
+
+  // 4. Listen to Live User Presence & Remote Cursors
+  onSnapshot(query(pubCol('canvas_presence')), snap => {
+    const now = Date.now();
+    let activeUsers = 0;
+    const seen = new Set();
+
+    snap.forEach(docSnap => {
+      const uid = docSnap.id;
+      const d = docSnap.data();
+      if (!d || now - (d.lastSeen || 0) > 35000) return; // stale > 35s
+      activeUsers++;
+      seen.add(uid);
+      if (uid !== myUid) {
+        remoteCursors.set(uid, d);
+      }
+    });
+
+    for (const k of remoteCursors.keys()) {
+      if (!seen.has(k)) remoteCursors.delete(k);
+    }
+
+    const total = Math.max(1, activeUsers);
+    $('#online-count').textContent = `${total} online`;
+    sched();
+  }, err => console.warn('Presence listener error:', err));
+}
+
+function startPresenceHeartbeat() {
+  const pushPresence = () => {
+    if (!firebaseReady || !user) return;
+    setDoc(pubDoc('canvas_presence', myUid), {
+      name: myName,
+      badgeColor: myBadgeColor,
+      tool,
+      lastSeen: Date.now()
+    }, { merge: true }).catch(() => {});
+  };
+  pushPresence();
+  setInterval(pushPresence, 12000);
+}
+
+function broadcastCursor(wx, wy) {
+  if (!firebaseReady || !user) return;
+  const now = Date.now();
+  if (now - lastCursorPush < 90) return; // ~11fps cursor broadcast
+  lastCursorPush = now;
+  setDoc(pubDoc('canvas_presence', myUid), {
+    x: Math.round(wx),
+    y: Math.round(wy),
+    name: myName,
+    badgeColor: myBadgeColor,
+    tool,
+    lastSeen: now
+  }, { merge: true }).catch(() => {});
+}
+
+// Broadcast atomic drawing/erasing operation immediately for instant live feel
+function broadcastOp(op) {
+  if (!firebaseReady || !user) return;
+  const payload = JSON.stringify(op);
+  // Firestore doc limit safety
+  if (payload.length > 60000) return;
+  addDoc(pubCol('canvas_ops'), {
+    uid: myUid,
+    ts: Date.now(),
+    payload
+  }).then(ref => {
+    processedOps.add(ref.id);
+    // Clean up transient op doc after 15 seconds so collection stays lightweight
+    setTimeout(() => deleteDoc(ref).catch(() => {}), 15000);
+  }).catch(err => console.warn('Op send failed:', err));
+}
+
+// Persist updated raster tile PNGs to Firestore so new joiners & reloads see the exact pixel state
+function scheduleTileSnapshotSync() {
+  if (!firebaseReady || !user) return;
+  clearTimeout(tileSyncTimer);
+  tileSyncTimer = setTimeout(flushDirtyTilesToCloud, 650);
+}
+
+async function flushDirtyTilesToCloud() {
+  if (!firebaseReady || !user || dirtyTilesForSync.size === 0) return;
+  const keys = [...dirtyTilesForSync];
+  dirtyTilesForSync.clear();
+
+  for (const k of keys) {
+    const [cx, cy] = k.split(',').map(Number);
+    const docId = `${cx}_${cy}`;
+    const t = tiles.get(k);
+    try {
+      if (!t || isCanvasEmpty(t.canvas)) {
+        tiles.delete(k);
+        await deleteDoc(pubDoc('canvas_tiles', docId));
+      } else {
+        const pngData = t.canvas.toDataURL('image/png');
+        await setDoc(pubDoc('canvas_tiles', docId), {
+          cx,
+          cy,
+          png: pngData,
+          updatedBy: myUid,
+          localTs: Date.now()
+        });
+      }
+    } catch (err) {
+      console.warn('Tile sync failed for', docId, err);
+    }
+  }
+}
+
+function isCanvasEmpty(canvas) {
+  const ctx2 = canvas.getContext('2d');
+  const data = ctx2.getImageData(0, 0, canvas.width, canvas.height).data;
+  for (let i = 3; i < data.length; i += 16) {
+    if (data[i] !== 0) return false;
+  }
+  return true;
+}
+
+async function broadcastClearBoard() {
+  tiles.clear();
+  undoStack = [];
+  redoStack = [];
+  updateToolbarUI();
+  sched();
+
+  if (!firebaseReady || !user) return;
+  const now = Date.now();
+  lastBoardResetAt = now;
+  try {
+    await setDoc(pubDoc('canvas_meta', 'board_state'), {
+      clearedAt: now,
+      clearedBy: myUid,
+      clearedByName: myName
+    });
+    // Remove stored tiles in batch
+    const batch = writeBatch(db);
+    // Clean up any known tile keys
+    for (let cx = -12; cx <= 12; cx++) {
+      for (let cy = -12; cy <= 12; cy++) {
+        batch.delete(pubDoc('canvas_tiles', `${cx}_${cy}`));
+      }
+    }
+    await batch.commit().catch(() => {});
+  } catch (err) {
+    console.warn('Clear broadcast error:', err);
+  }
+}
+
+/* ============================================================================
+   8. VIEWPORT CAMERA & RENDER LOOP
+   ============================================================================ */
+const rect = () => cv.getBoundingClientRect();
+const toW = p => ({ x: cam.x + p.x / cam.z, y: cam.y + p.y / cam.z });
+function pos(e, r) { r = r || rect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+const centre = () => ({ x: cv.clientWidth / 2, y: cv.clientHeight / 2 });
+
+function zoomAt(p, f) {
+  const z = clamp(cam.z * f, ZMIN, ZMAX);
+  const w = toW(p);
+  cam.z = z;
+  cam.x = w.x - p.x / z;
+  cam.y = w.y - p.y / z;
+  sched();
+}
+
+const sched = () => { if (!raf) raf = requestAnimationFrame(render); };
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  cv.width = Math.round(cv.clientWidth * dpr);
+  cv.height = Math.round(cv.clientHeight * dpr);
+  sched();
+}
+
+function drawGrid(W, H) {
+  const z = cam.z;
+  let st = 20;
+  while (st * z < 12) st *= 5;
+  const i0 = Math.floor(cam.x / st), i1 = Math.ceil((cam.x + W / z) / st);
+  const j0 = Math.floor(cam.y / st), j1 = Math.ceil((cam.y + H / z) / st);
+  ctx.lineWidth = 1;
+
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.beginPath();
+    ctx.strokeStyle = pass ? C.major : C.minor;
+    for (let i = i0; i <= i1; i++) {
+      if ((i % 5 === 0) !== !!pass) continue;
+      const x = Math.round((i * st - cam.x) * z) + 0.5;
+      ctx.moveTo(x, 0); ctx.lineTo(x, H);
+    }
+    for (let j = j0; j <= j1; j++) {
+      if ((j % 5 === 0) !== !!pass) continue;
+      const y = Math.round((j * st - cam.y) * z) + 0.5;
+      ctx.moveTo(0, y); ctx.lineTo(W, y);
+    }
+    ctx.stroke();
+  }
+
+  // Origin Axes (0,0)
+  const ox = -cam.x * z, oy = -cam.y * z;
+  ctx.strokeStyle = C.axis;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (ox >= 0 && ox <= W) { ctx.moveTo(ox, 0); ctx.lineTo(ox, H); }
+  if (oy >= 0 && oy <= H) { ctx.moveTo(0, oy); ctx.lineTo(W, oy); }
+  ctx.stroke();
+}
+
+function render() {
+  raf = 0;
+  const W = cv.clientWidth, H = cv.clientHeight, z = cam.z;
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, W, H);
+  drawGrid(W, H);
+
+  // Switch to world space for raster tiles & live shape previews
+  ctx.setTransform(dpr * z, 0, 0, dpr * z, -cam.x * z * dpr, -cam.y * z * dpr);
+  ctx.imageSmoothingEnabled = z < 2.5; // crisp pixel grid when zoomed far in
+
+  const x0 = cam.x, y0 = cam.y, x1 = cam.x + W / z, y1 = cam.y + H / z;
+  const cx0 = Math.floor(x0 / TILE_SIZE), cy0 = Math.floor(y0 / TILE_SIZE);
+  const cx1 = Math.floor(x1 / TILE_SIZE), cy1 = Math.floor(y1 / TILE_SIZE);
+
+  for (let cy = cy0; cy <= cy1; cy++) {
+    for (let cx = cx0; cx <= cx1; cx++) {
+      const t = tiles.get(tileKey(cx, cy));
+      if (t) {
+        ctx.drawImage(t.canvas, cx * TILE_SIZE, cy * TILE_SIZE);
+      }
+    }
+  }
+
+  // Live preview for shape tools (Line, Rectangle, Circle) before committing to tiles
+  if (activeOp && (activeOp.type === 'line' || activeOp.type === 'rect' || activeOp.type === 'circle')) {
+    ctx.save();
+    renderPrimitiveToContext(ctx, activeOp);
+    ctx.restore();
+  }
+
+  // Screen-space overlays: Eraser ring, Brush preview, and Remote User Cursors
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (showCursors && remoteCursors.size > 0) {
+    for (const [uid, rc] of remoteCursors.entries()) {
+      if (typeof rc.x !== 'number' || typeof rc.y !== 'number') continue;
+      const sx = (rc.x - cam.x) * z;
+      const sy = (rc.y - cam.y) * z;
+      if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) continue;
+
+      const badge = rc.badgeColor || '#1c7ed6';
+      ctx.save();
+      ctx.translate(sx, sy);
+      // Pointer triangle
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(5, 14);
+      ctx.lineTo(8, 9);
+      ctx.lineTo(14, 7);
+      ctx.closePath();
+      ctx.fillStyle = badge;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Name pill
+      const label = rc.name || 'Artist';
+      ctx.font = '600 10px system-ui, sans-serif';
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = badge;
+      ctx.beginPath();
+      ctx.roundRect(10, 12, tw + 10, 16, 6);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, 15, 23);
+      ctx.restore();
+    }
+  }
+
+  // Local tool cursor ring
+  if (hover && !space && tool !== 'hand') {
+    if (tool === 'eraser') {
+      const r = (size * z) / 2;
+      ctx.beginPath();
+      ctx.arc(hover.x, hover.y, Math.max(3, r), 0, Math.PI * 2);
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(hover.x, hover.y, Math.max(3, r), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fill();
+    } else if (tool === 'pen' || tool === 'marker' || tool === 'spray') {
+      const mult = tool === 'marker' ? 2.2 : tool === 'spray' ? 2.5 : 1;
+      const r = (size * mult * z) / 2;
+      if (r > 3) {
+        ctx.beginPath();
+        ctx.arc(hover.x, hover.y, r, 0, Math.PI * 2);
+        ctx.strokeStyle = resolvedColor();
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  const cxCoord = Math.round(cam.x + W / 2 / z);
+  const cyCoord = Math.round(cam.y + H / 2 / z);
+  info.textContent = `x ${cxCoord}  y ${cyCoord}  ·  ${tiles.size} chunks`;
+  $('#zl').textContent = Math.round(z * 100) + '%';
+}
+
+/* ============================================================================
+   9. POINTER & DRAWING INTERACTIONS
+   ============================================================================ */
+function generateSprayDots(wx, wy, radius, density = 14) {
+  const dots = [];
+  for (let i = 0; i < density; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.sqrt(Math.random()) * radius;
+    const dx = rd(wx + Math.cos(angle) * dist);
+    const dy = rd(wy + Math.sin(angle) * dist);
+    const r = rd(0.6 + Math.random() * 1.1);
+    dots.push(dx, dy, r);
+  }
+  return dots;
+}
+
+function startPinch() {
+  const [a, b] = [...ptrs.values()], r = rect();
+  const w = toW({ x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top });
+  pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: cam.z, wx: w.x, wy: w.y };
+  mode = 'pinch';
+}
+
+function doPinch() {
+  const [a, b] = [...ptrs.values()], r = rect();
+  const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top;
+  const z = clamp(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, ZMIN, ZMAX);
+  cam.z = z;
+  cam.x = pinch.wx - cx / z;
+  cam.y = pinch.wy - cy / z;
+  sched();
+}
+
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  closeColorPopover();
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const p = pos(e);
+  hover = p;
+
+  if (ptrs.size >= 2) {
+    if (activeOp) {
+      finalizeUndoEntry();
+      activeOp = null;
+    }
+    startPinch();
+    updateCursorStyle();
+    return;
+  }
+
+  if (e.button === 1 || e.button === 2 || tool === 'hand' || space) {
+    mode = 'pan';
+    updateCursorStyle();
+    return;
+  }
+  if (e.button !== 0) {
+    mode = 'idle';
+    return;
+  }
+
+  const w = toW(p);
+  const wx = rd(w.x), wy = rd(w.y);
+  const drawCol = resolvedColor();
+
+  if (tool === 'fill') {
+    mode = 'fill';
+    const op = { type: 'fill', x: Math.round(wx), y: Math.round(wy), color: drawCol };
+    executeRasterOp(op, true, true);
+    finalizeUndoEntry();
+    broadcastOp(op);
+    return;
+  }
+
+  mode = 'draw';
+  opBeforeSnapshots = new Map();
+
+  if (tool === 'pen' || tool === 'marker' || tool === 'eraser') {
+    const opType = tool === 'eraser' ? 'eraser' : tool === 'marker' ? 'marker' : 'stroke';
+    activeOp = {
+      type: opType,
+      color: drawCol,
+      w: size,
+      pts: [wx, wy]
+    };
+    // Rasterize initial dot immediately onto tiles
+    executeRasterOp(activeOp, true, true);
+  } else if (tool === 'spray') {
+    const initialDots = generateSprayDots(wx, wy, size * 1.4, 16);
+    activeOp = {
+      type: 'spray',
+      color: drawCol,
+      w: size,
+      dots: initialDots
+    };
+    executeRasterOp(activeOp, true, true);
+  } else if (tool === 'line' || tool === 'rect' || tool === 'circle') {
+    activeOp = {
+      type: tool,
+      color: drawCol,
+      w: size,
+      fill: fillShape,
+      x1: wx,
+      y1: wy,
+      x2: wx,
+      y2: wy
+    };
+    sched();
+  }
+});
+
+cv.addEventListener('pointermove', e => {
+  const r = rect();
+  hover = pos(e, r);
+  const wHover = toW(hover);
+  broadcastCursor(wHover.x, wHover.y);
+
+  const q = ptrs.get(e.pointerId);
+  if (!q) {
+    if (tool === 'eraser' || tool === 'pen' || tool === 'marker' || tool === 'spray') sched();
+    return;
+  }
+
+  const dx = e.clientX - q.x, dy = e.clientY - q.y;
+  q.x = e.clientX;
+  q.y = e.clientY;
+
+  if (mode === 'pinch') {
+    doPinch();
+    return;
+  }
+  if (mode === 'pan') {
+    cam.x -= dx / cam.z;
+    cam.y -= dy / cam.z;
+    sched();
+    return;
+  }
+  if (mode === 'draw' && activeOp) {
+    const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const events = list.length ? list : [e];
+
+    if (activeOp.type === 'stroke' || activeOp.type === 'marker' || activeOp.type === 'eraser') {
+      const segPts = activeOp.pts.slice(-4); // overlap last 2 points for seamless curve continuation
+      let added = false;
+      for (const ev of events) {
+        const w = toW(pos(ev, r));
+        const wx = rd(w.x), wy = rd(w.y);
+        const lastX = activeOp.pts[activeOp.pts.length - 2];
+        const lastY = activeOp.pts[activeOp.pts.length - 1];
+        if (Math.hypot(wx - lastX, wy - lastY) * cam.z >= 1.2) {
+          activeOp.pts.push(wx, wy);
+          segPts.push(wx, wy);
+          added = true;
+        }
+      }
+      if (added) {
+        // Incrementally stamp the newly extended segment onto the raster tiles
+        executeRasterOp({
+          type: activeOp.type,
+          color: activeOp.color,
+          w: activeOp.w,
+          pts: segPts
+        }, true, true);
+      }
+    } else if (activeOp.type === 'spray') {
+      const newDots = [];
+      for (const ev of events) {
+        const w = toW(pos(ev, r));
+        const batch = generateSprayDots(w.x, w.y, size * 1.4, 12);
+        activeOp.dots.push(...batch);
+        newDots.push(...batch);
+      }
+      executeRasterOp({
+        type: 'spray',
+        color: activeOp.color,
+        w: activeOp.w,
+        dots: newDots
+      }, true, true);
+    } else if (activeOp.type === 'line' || activeOp.type === 'rect' || activeOp.type === 'circle') {
+      const w = toW(pos(e, r));
+      activeOp.x2 = rd(w.x);
+      activeOp.y2 = rd(w.y);
+      sched();
+    }
+  }
+});
+
+function handlePointerUp(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (e.pointerType === 'touch') hover = null;
+
+  if (mode === 'draw' && activeOp) {
+    if (activeOp.type === 'line' || activeOp.type === 'rect' || activeOp.type === 'circle') {
+      // Commit final shape onto raster tiles
+      executeRasterOp(activeOp, true, true);
+    }
+    finalizeUndoEntry();
+    broadcastOp(activeOp);
+    activeOp = null;
+  }
+
+  if (mode === 'pinch' && ptrs.size >= 2) return;
+  mode = ptrs.size ? 'idle' : null;
+  updateCursorStyle();
+  sched();
+}
+
+cv.addEventListener('pointerup', handlePointerUp);
+cv.addEventListener('pointercancel', handlePointerUp);
+cv.addEventListener('pointerleave', () => { if (!ptrs.size) { hover = null; sched(); } });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+bar.addEventListener('pointerenter', () => { hover = null; sched(); });
+
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const k = e.deltaMode === 1 ? 16 : 1;
+  if (e.ctrlKey || e.metaKey) {
+    zoomAt(pos(e), Math.exp(clamp(-e.deltaY * k, -40, 40) * 0.01));
+  } else {
+    let dx = e.deltaX * k, dy = e.deltaY * k;
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    cam.x += dx / cam.z;
+    cam.y += dy / cam.z;
+    sched();
+  }
+}, { passive: false });
+
+/* ============================================================================
+   10. KEYBOARD SHORTCUTS
+   ============================================================================ */
+addEventListener('keydown', e => {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!space) { space = true; updateCursorStyle(); sched(); }
+    return;
+  }
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+  if (mod || e.altKey) return;
+
+  if (k === 'p' || k === 'b') setTool('pen');
+  else if (k === 'm') setTool('marker');
+  else if (k === 's') setTool('spray');
+  else if (k === 'l') setTool('line');
+  else if (k === 'r') setTool('rect');
+  else if (k === 'o' || k === 'c') setTool('circle');
+  else if (k === 'g') setTool('fill');
+  else if (k === 'e') setTool('eraser');
+  else if (k === 'h') setTool('hand');
+});
+
+addEventListener('keyup', e => {
+  if (e.code === 'Space') { space = false; updateCursorStyle(); sched(); }
+});
+addEventListener('blur', () => { space = false; updateCursorStyle(); });
+
+/* ============================================================================
+   11. HSV COLOR WHEEL / COLOR BOX PICKER
+   ============================================================================ */
+const cpPop = $('#cp-pop');
+const svBox = $('#sv-box'), svCv = $('#sv-cv'), svCtx = svCv.getContext('2d'), svKnob = $('#sv-knob');
+const hueBox = $('#hue-box'), hueKnob = $('#hue-knob');
+const cpPrev = $('#cp-prev'), cpHex = $('#cp-hex'), cpRecent = $('#cp-recent');
+
+function hsvToHex(h, s, v) {
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (h < 60) { r = c; g = x; b = 0; }
+  else if (h < 120) { r = x; g = c; b = 0; }
+  else if (h < 180) { r = 0; g = c; b = x; }
+  else if (h < 240) { r = 0; g = x; b = c; }
+  else if (h < 300) { r = x; g = 0; b = c; }
+  else { r = c; g = 0; b = x; }
+  const toHex = n => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+}
+
+function hexToHsv(hex) {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return null;
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  if (h < 0) h += 360;
+  const s = max === 0 ? 0 : d / max;
+  return { h, s, v: max };
+}
+
+function drawSVSquare() {
+  const w = svCv.width, h = svCv.height;
+  svCtx.fillStyle = `hsl(${hsv.h}, 100%, 50%)`;
+  svCtx.fillRect(0, 0, w, h);
+
+  const whiteGrad = svCtx.createLinearGradient(0, 0, w, 0);
+  whiteGrad.addColorStop(0, 'rgba(255,255,255,1)');
+  whiteGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  svCtx.fillStyle = whiteGrad;
+  svCtx.fillRect(0, 0, w, h);
+
+  const blackGrad = svCtx.createLinearGradient(0, 0, 0, h);
+  blackGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  blackGrad.addColorStop(1, 'rgba(0,0,0,1)');
+  svCtx.fillStyle = blackGrad;
+  svCtx.fillRect(0, 0, w, h);
+}
+
+function syncColorPickerUI() {
+  drawSVSquare();
+  svKnob.style.left = (hsv.s * 100) + '%';
+  svKnob.style.top = ((1 - hsv.v) * 100) + '%';
+  hueKnob.style.left = ((hsv.h / 360) * 100) + '%';
+
+  customHex = hsvToHex(hsv.h, hsv.s, hsv.v);
+  cpPrev.style.background = customHex;
+  if (document.activeElement !== cpHex) cpHex.value = customHex;
+  $('#color-btn-inner').style.background = resolvedColor();
+}
+
+function applyCustomColor(hex, switchTool = true) {
+  customHex = hex.toUpperCase();
+  color = customHex;
+  if (switchTool && (tool === 'eraser' || tool === 'hand')) tool = 'pen';
+  if (!recentColors.includes(customHex)) {
+    recentColors.unshift(customHex);
+    if (recentColors.length > 9) recentColors.pop();
+    renderRecentColors();
+  }
+  syncColorPickerUI();
+  updateToolbarUI();
+  sched();
+}
+
+function renderRecentColors() {
+  cpRecent.innerHTML = '';
+  for (const rc of recentColors) {
+    const b = document.createElement('button');
+    b.className = 'rc-sw';
+    b.style.background = rc;
+    b.title = rc;
+    b.addEventListener('click', () => {
+      const parsed = hexToHsv(rc);
+      if (parsed) hsv = parsed;
+      applyCustomColor(rc);
+    });
+    cpRecent.appendChild(b);
+  }
+}
+
+function bindSliderDrag(el, onMove) {
+  const handle = e => {
+    const r = el.getBoundingClientRect();
+    const nx = clamp((e.clientX - r.left) / r.width, 0, 1);
+    const ny = clamp((e.clientY - r.top) / r.height, 0, 1);
+    onMove(nx, ny);
+  };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    handle(e);
+    const move = ev => handle(ev);
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  });
+}
+
+bindSliderDrag(svBox, (nx, ny) => {
+  hsv.s = nx;
+  hsv.v = 1 - ny;
+  applyCustomColor(hsvToHex(hsv.h, hsv.s, hsv.v));
+});
+
+bindSliderDrag(hueBox, nx => {
+  hsv.h = nx * 360;
+  applyCustomColor(hsvToHex(hsv.h, hsv.s, hsv.v));
+});
+
+cpHex.addEventListener('input', e => {
+  let val = e.target.value.trim();
+  if (!val.startsWith('#')) val = '#' + val;
+  if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+    const parsed = hexToHsv(val);
+    if (parsed) hsv = parsed;
+    applyCustomColor(val);
+  }
+});
+
+$('#color-btn').addEventListener('click', e => {
+  e.stopPropagation();
+  cpPop.classList.toggle('open');
+  if (cpPop.classList.contains('open')) {
+    const cur = resolvedColor();
+    const parsed = hexToHsv(cur);
+    if (parsed) hsv = parsed;
+    syncColorPickerUI();
+  }
+});
+
+function closeColorPopover() {
+  cpPop.classList.remove('open');
+}
+
+document.addEventListener('pointerdown', e => {
+  if (cpPop.classList.contains('open') && !cpPop.contains(e.target) && e.target !== $('#color-btn') && !$('#color-btn').contains(e.target)) {
+    closeColorPopover();
+  }
+});
+
+/* ============================================================================
+   12. TOOLBAR & EXPORT CONTROLS
+   ============================================================================ */
+let clearArmTimer = 0;
+
+function updateCursorStyle() {
+  if (tool === 'hand' || space) {
+    cv.style.cursor = mode === 'pan' ? 'grabbing' : 'grab';
+  } else if (tool === 'eraser' || tool === 'pen' || tool === 'marker' || tool === 'spray') {
+    cv.style.cursor = 'crosshair';
+  } else {
+    cv.style.cursor = 'crosshair';
+  }
+}
+
+function updateToolbarUI() {
+  document.querySelectorAll('[data-tool]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
+  });
+  document.querySelectorAll('.sw').forEach(b => {
+    b.setAttribute('aria-pressed', String(tool !== 'eraser' && tool !== 'hand' && b.dataset.c === color));
+  });
+  $('#color-btn-inner').style.background = resolvedColor();
+  $('#undo').disabled = undoStack.length === 0;
+  $('#redo').disabled = redoStack.length === 0;
+  $('#size').value = size;
+  $('#size-val').textContent = size + 'px';
+
+  const fillBtn = $('#fill-toggle');
+  fillBtn.classList.toggle('show', SHAPE_TOOLS.has(tool));
+  fillBtn.setAttribute('aria-pressed', String(fillShape));
+  fillBtn.textContent = fillShape ? 'Filled' : 'Outline';
+
+  updateCursorStyle();
+}
+
+function setTool(t) {
+  tool = t;
+  updateToolbarUI();
+  sched();
+}
+
+function exportVisiblePNG() {
+  const out = document.createElement('canvas');
+  out.width = cv.width;
+  out.height = cv.height;
+  const octx = out.getContext('2d');
+  octx.fillStyle = C.bg;
+  octx.fillRect(0, 0, out.width, out.height);
+
+  const W = cv.clientWidth, H = cv.clientHeight, z = cam.z;
+  octx.setTransform(dpr * z, 0, 0, dpr * z, -cam.x * z * dpr, -cam.y * z * dpr);
+  const cx0 = Math.floor(cam.x / TILE_SIZE), cy0 = Math.floor(cam.y / TILE_SIZE);
+  const cx1 = Math.floor((cam.x + W / z) / TILE_SIZE), cy1 = Math.floor((cam.y + H / z) / TILE_SIZE);
+  for (let cy = cy0; cy <= cy1; cy++) {
+    for (let cx = cx0; cx <= cx1; cx++) {
+      const t = tiles.get(tileKey(cx, cy));
+      if (t) octx.drawImage(t.canvas, cx * TILE_SIZE, cy * TILE_SIZE);
+    }
+  }
+
+  const link = document.createElement('a');
+  link.download = `infinite-pixel-canvas-${Date.now()}.png`;
+  link.href = out.toDataURL('image/png');
+  link.click();
+  showToast('Exported PNG snapshot');
+}
+
+function handleClearClick() {
+  const b = $('#clear');
+  if (!b.classList.contains('armed')) {
+    b.classList.add('armed');
+    clearArmTimer = setTimeout(() => b.classList.remove('armed'), 3000);
+    return;
+  }
+  clearTimeout(clearArmTimer);
+  b.classList.remove('armed');
+  broadcastClearBoard();
+  showToast('Shared canvas cleared');
+}
+
+// Populate quick swatches
+const swContainer = $('#sw');
+QUICK_COLORS.forEach((c, i) => {
+  const b = document.createElement('button');
+  b.className = 'sw';
+  b.dataset.c = c;
+  b.title = QUICK_NAMES[i];
+  b.setAttribute('aria-label', QUICK_NAMES[i]);
+  b.style.setProperty('--c', c === 'ink' ? 'var(--ink)' : c);
+  swContainer.appendChild(b);
+});
+
+bar.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.tool) return setTool(b.dataset.tool);
+  if (b.classList.contains('sw')) {
+    color = b.dataset.c;
+    if (tool === 'eraser' || tool === 'hand') tool = 'pen';
+    updateToolbarUI();
+    sched();
+    return;
+  }
+  switch (b.id) {
+    case 'fill-toggle':
+      fillShape = !fillShape;
+      updateToolbarUI();
+      break;
+    case 'undo':
+      undo();
+      break;
+    case 'redo':
+      redo();
+      break;
+    case 'zin':
+      zoomAt(centre(), 1.25);
+      break;
+    case 'zout':
+      zoomAt(centre(), 0.8);
+      break;
+    case 'zl':
+      zoomAt(centre(), 1 / cam.z);
+      break;
+    case 'home':
+      cam.x = -cv.clientWidth / 2 / cam.z;
+      cam.y = -cv.clientHeight / 2 / cam.z;
+      sched();
+      break;
+    case 'export-png':
+      exportVisiblePNG();
+      break;
+    case 'clear':
+      handleClearClick();
+      break;
+  }
+});
+
+$('#size').addEventListener('input', e => {
+  size = +e.target.value;
+  $('#size-val').textContent = size + 'px';
+  sched();
+});
+
+$('#cursors-toggle').addEventListener('click', () => {
+  showCursors = !showCursors;
+  $('#cursors-toggle').setAttribute('aria-pressed', String(showCursors));
+  sched();
+});
+
+/* ============================================================================
+   13. BOOTSTRAP
+   ============================================================================ */
+updateThemeColors();
+renderRecentColors();
+syncColorPickerUI();
+cam.x = -window.innerWidth / 2;
+cam.y = -window.innerHeight / 2;
+new ResizeObserver(resize).observe(cv);
+resize();
+updateToolbarUI();
+initMultiplayer();
+
+})();
+</script>
+</body>
+</html>
